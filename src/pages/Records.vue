@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import { meta } from '../core/workspace'
 import { groupNames, matchingRecords } from '../core/records'
 import { emptyRecord } from '../core/validation'
-import type { Item } from '../core/types'
+import type { Item, Outcome } from '../core/types'
 import { fields } from '../domain/records'
 import { useWorkspace, workspace } from '../store'
 import SectionHead from '../components/SectionHead.vue'
@@ -16,6 +16,18 @@ const group = ref('')
 const edited = ref<Item>()
 const editable = computed(() => app.state.role === 'operator')
 const visible = computed(() => matchingRecords(app.state.items, query.value, group.value))
+const notice = ref('')
+
+function save(item: Item): Outcome {
+  const outcome = workspace.save(item)
+  notice.value = outcome.error ? '' : outcome.notice ?? ''
+  return outcome
+}
+function remove(id: string): Outcome {
+  const outcome = workspace.remove(id)
+  notice.value = outcome.error ? '' : outcome.notice ?? ''
+  return outcome
+}
 </script>
 
 <template>
@@ -33,6 +45,7 @@ const visible = computed(() => matchingRecords(app.state.items, query.value, gro
       </div>
       <RecordTable :items="visible" :fields="fields" :editable="editable" @edit="edited = $event" />
     </section>
-    <RecordEditor v-if="edited && editable" :source="edited" :on-save="workspace.save" :on-remove="workspace.remove" @close="edited = undefined" />
+    <p v-if="notice" class="notice" role="status">{{ notice }}</p>
+    <RecordEditor v-if="edited && editable" :source="edited" :on-save="save" :on-remove="remove" @close="edited = undefined" />
   </main>
 </template>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { meta } from '../core/workspace'
+import { activeCertificate } from '../core/certificate'
 import { controls, scenarios } from '../domain/controls'
 import { useWorkspace, workspace } from '../store'
 import FieldInput from '../components/FieldInput.vue'
@@ -13,18 +14,23 @@ const scenarioIndex = ref(0)
 const values = ref({ ...scenarios[0].values })
 const excluded = ref<string[]>([])
 const error = ref('')
+const notice = ref('')
 const run = computed(() => app.state.runs[0])
+const batch = computed(() => activeCertificate(app.state, app.state.batchId))
 function choose(index: number) {
   scenarioIndex.value = index
   values.value = { ...scenarios[index].values }
   error.value = ''
+  notice.value = ''
 }
 function toggle(id: string) {
   excluded.value = excluded.value.includes(id) ? excluded.value.filter(value => value !== id) : [...excluded.value, id]
 }
 function submit() {
   const selected = app.state.items.filter(item => !excluded.value.includes(item.id)).map(item => item.id)
-  error.value = workspace.run(values.value, scenarios[scenarioIndex.value].name, selected)
+  const outcome = workspace.run(values.value, scenarios[scenarioIndex.value].name, selected)
+  error.value = outcome.error
+  notice.value = outcome.error ? '' : outcome.notice ?? ''
 }
 </script>
 
@@ -45,7 +51,9 @@ function submit() {
           <RouterLink v-if="app.state.runs.length >= 2" class="app-link" to="/compare">{{ meta.modules[4] }}</RouterLink>
           <RouterLink v-if="run" class="app-link" to="/handoff">转到{{ meta.modules[3] }}</RouterLink>
         </div>
+        <p v-if="batch" class="muted batch-note">本批 {{ batch.batchId }} · 当前开工依据 v{{ batch.version }} · 指纹 {{ batch.fingerprint }}</p>
         <p v-if="error" class="feedback" role="alert">{{ error }}</p>
+        <p v-else-if="notice" class="notice" role="status">{{ notice }}</p>
       </form>
       <ResultPanel v-if="run" :result="run.result" />
       <section v-else class="panel"><h2>等待演算</h2><p>{{ meta.method }}</p></section>

@@ -3,6 +3,32 @@ import type { Finding, Item, Parameters, PlotPath, Result } from '../core/types'
 const epsilon = 1e-8
 const mm = (value: number) => `${Number(value.toFixed(2))} mm`
 
+export type FormerSelection = {
+  retained: number
+  ideal: number
+  choice: number
+  prediction: number
+  error: number
+  pass: boolean
+}
+
+export function selectFormer(former: number, relaxed: number, target: number, p: Parameters): FormerSelection | undefined {
+  const increment = Number(p.increment)
+  const low = Number(p.min)
+  const high = Number(p.max)
+  const tolerance = Number(p.tolerance)
+  if (!(Number.isFinite(increment + low + high + tolerance) && increment > 0 && low > 0 && high >= low && tolerance >= 0)) return
+  if (!(Number.isFinite(former + relaxed + target) && former > 0 && relaxed >= former && target > 0)) return
+  const retained = former / relaxed
+  const ideal = target * retained
+  const lastIndex = Math.floor((high - low) / increment + epsilon)
+  const choiceIndex = Math.max(0, Math.min(lastIndex, Math.round((ideal - low) / increment)))
+  const choice = low + choiceIndex * increment
+  const prediction = choice / retained
+  const error = prediction - target
+  return { retained, ideal, choice, prediction, error, pass: Math.abs(error) <= tolerance + epsilon }
+}
+
 function arc(center: number, radius: number, scale: number, tone: PlotPath['tone']): PlotPath {
   return { tone, points: Array.from({ length: 37 }, (_, index) => {
     const angle = Math.PI * (index / 36)
@@ -20,7 +46,6 @@ export function evaluate(items: Item[], p: Parameters): Result {
   if (!(Number.isFinite(increment + low + high + tolerance) && increment > 0 && low > 0 && high >= low && tolerance >= 0)) {
     return { headline: '请核对胎具货架', summary: '最小半径和步长须大于零，库存最大半径不小于最小半径，允许误差不能为负。', metrics: [], findings, plot }
   }
-  const lastIndex = Math.floor((high - low) / increment + epsilon)
   let checked = 0
   let failures = 0
   let largest = { error: -1, item: '', target: 0, prediction: 0, choice: 0 }
@@ -35,13 +60,8 @@ export function evaluate(items: Item[], p: Parameters): Result {
       continue
     }
     checked++
-    const retained = former / relaxed
-    const ideal = target * retained
-    const choiceIndex = Math.max(0, Math.min(lastIndex, Math.round((ideal - low) / increment)))
-    const choice = low + choiceIndex * increment
-    const prediction = choice / retained
-    const error = prediction - target
-    const pass = Math.abs(error) <= tolerance + epsilon
+    const selection = selectFormer(former, relaxed, target, p)!
+    const { retained, ideal, choice, prediction, error, pass } = selection
     if (!pass) failures++
     minRetain = Math.min(minRetain, retained)
     maxRetain = Math.max(maxRetain, retained)
